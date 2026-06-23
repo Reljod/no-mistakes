@@ -1,9 +1,9 @@
 package agent
 
 import (
+	"bufio"
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"os/exec"
@@ -13,7 +13,9 @@ import (
 	"github.com/kunchenguid/no-mistakes/internal/shellenv"
 )
 
-// agyAgent spawns the agy CLI for each invocation.
+// agyAgent spawns the agy CLI for each invocation. agy reads its prompt via
+// --print/-p and emits plain text on stdout. The lifecycle mirrors pi/codex:
+// one process per Run, no managed server.
 type agyAgent struct {
 	bin       string
 	extraArgs []string
@@ -28,7 +30,8 @@ func (a *agyAgent) Run(ctx context.Context, opts RunOpts) (*Result, error) {
 }
 
 func (a *agyAgent) runOnce(ctx context.Context, opts RunOpts) (*Result, error) {
-	args := a.buildArgs(opts.Prompt, opts.JSONSchema)
+	prompt := buildAgyPrompt(opts.Prompt, opts.JSONSchema)
+	args := a.buildArgs(prompt)
 	cmd := exec.CommandContext(ctx, a.bin, args...)
 	cmd.Dir = opts.CWD
 	cmd.Stdin = nil
@@ -59,58 +62,87 @@ func (a *agyAgent) runOnce(ctx context.Context, opts RunOpts) (*Result, error) {
 		stderrBuf, _ = io.ReadAll(stderrR)
 	}()
 
-	var usage TokenUsage
-	var result *claudeResult // reuse claudeResult since the wire event schema is identical
-	if err := parseClaudeEvents(ctx, stdout, opts.OnChunk, &usage, &result); err != nil {
+	text, err := readAgyOutput(ctx, stdout, opts.OnChunk)
+	if err != nil {
 		stderrWG.Wait()
 		_ = cmd.Wait()
-		return nil, fmt.Errorf("agy parse events: %w", err)
+		return nil, fmt.Errorf("agy read output: %w", err)
 	}
 
 	stderrWG.Wait()
 	if err := cmd.Wait(); err != nil {
-		return nil, fmt.Errorf("agy exited: %w: %s", err, string(stderrBuf))
+		stderr := strings.TrimSpace(string(stderrBuf))
+		if stderr != "" {
+			return nil, fmt.Errorf("agy exited: %w: %s", err, stderr)
+		}
+		return nil, fmt.Errorf("agy exited: %w", err)
 	}
 
-	if result == nil {
-		return nil, fmt.Errorf("agy returned no result event")
-	}
-
-	res, err := finalizeClaudeResult(result, opts.JSONSchema, usage)
-	if errors.Is(err, errNoStructuredOutput) && opts.OnChunk != nil {
-		opts.OnChunk(fmt.Sprintf("structured output missing: subtype=%s, text_len=%d, input_tokens=%d, output_tokens=%d",
-			result.Subtype, len(result.text), usage.InputTokens, usage.OutputTokens))
-		opts.OnChunk(fmt.Sprintf("raw result event: %s", string(result.rawEvent)))
-	}
-	return res, err
+	return finalizeTextResult("agy", text, opts.JSONSchema, TokenUsage{})
 }
 
 func (a *agyAgent) Close() error { return nil }
 
-// buildArgs constructs the agy CLI arguments. User-supplied extraArgs
-// are inserted ahead of the managed flags.
-func (a *agyAgent) buildArgs(prompt string, schema json.RawMessage) []string {
-	args := make([]string, 0, len(a.extraArgs)+8)
+// buildArgs constructs the agy CLI arguments. User-supplied extraArgs are
+// inserted before the managed prompt flag so user flags (e.g. --model) take
+// effect first.
+func (a *agyAgent) buildArgs(prompt string) []string {
+	args := make([]string, 0, len(a.extraArgs)+4)
 	args = append(args, a.extraArgs...)
-	args = append(args,
-		"-p", prompt,
-		"--verbose",
-		"--output-format", "stream-json",
-	)
-	if len(schema) > 0 {
-		args = append(args, "--json-schema", string(schema))
-	}
+	args = append(args, "--print", prompt)
 	if !agyUserSetPermissionMode(a.extraArgs) {
 		args = append(args, "--dangerously-skip-permissions")
 	}
 	return args
 }
 
+// buildAgyPrompt appends a JSON-output contract to the user prompt when a
+// schema is provided. agy has no equivalent of --json-schema, so we inline
+// the schema requirement in the prompt the same way pi does.
+func buildAgyPrompt(prompt string, schema json.RawMessage) string {
+	if len(schema) == 0 {
+		return prompt
+	}
+	pretty, err := json.MarshalIndent(json.RawMessage(schema), "", "  ")
+	if err != nil {
+		pretty = []byte(schema)
+	}
+	return prompt + "\n\n## no-mistakes final output contract\n\n" +
+		"When the iteration is complete, your final assistant response must be only valid JSON matching this JSON Schema. " +
+		"Do not wrap it in Markdown fences. Do not include prose before or after the JSON object.\n\n" +
+		string(pretty)
+}
+
+// readAgyOutput reads plain text from agy's stdout, emitting chunks via
+// onChunk if set, and returns the full response text.
+func readAgyOutput(ctx context.Context, r io.Reader, onChunk func(string)) (string, error) {
+	scanner := bufio.NewScanner(r)
+	scanner.Buffer(make([]byte, 0, 64*1024), 256*1024*1024)
+	var sb strings.Builder
+	for scanner.Scan() {
+		select {
+		case <-ctx.Done():
+			return "", ctx.Err()
+		default:
+		}
+		line := scanner.Text()
+		sb.WriteString(line)
+		sb.WriteByte('\n')
+		if onChunk != nil {
+			onChunk(line + "\n")
+		}
+	}
+	if err := scanner.Err(); err != nil {
+		return "", err
+	}
+	return strings.TrimSpace(sb.String()), nil
+}
+
 func agyUserSetPermissionMode(extraArgs []string) bool {
 	for _, arg := range extraArgs {
 		if arg == "--dangerously-skip-permissions" ||
-			arg == "--permission-mode" ||
-			strings.HasPrefix(arg, "--permission-mode=") {
+			arg == "--sandbox" ||
+			strings.HasPrefix(arg, "--sandbox=") {
 			return true
 		}
 	}

@@ -368,11 +368,9 @@ var reservedAgentArgs = map[string]map[string]bool{
 		"--json-schema":   true,
 	},
 	string(types.AgentAgy): {
-		"-p":              true,
-		"--print":         true,
-		"--verbose":       true,
-		"--output-format": true,
-		"--json-schema":   true,
+		"-p":       true,
+		"--print":  true,
+		"--prompt": true,
 	},
 	string(types.AgentCodex): {
 		"exec":    true,
