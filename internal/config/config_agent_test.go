@@ -31,6 +31,7 @@ func TestAgentPath_DefaultBinaries(t *testing.T) {
 		want  string
 	}{
 		{types.AgentClaude, "claude"},
+		{types.AgentAgy, "agy"},
 		{types.AgentCodex, "codex"},
 		{types.AgentRovoDev, "acli"},
 		{types.AgentOpenCode, "opencode"},
@@ -171,6 +172,22 @@ func TestResolveAgent_AutoPicksClaude(t *testing.T) {
 	}
 }
 
+func TestResolveAgent_AutoPicksAgy(t *testing.T) {
+	cfg := &Config{Agent: types.AgentAuto}
+	err := cfg.ResolveAgent(context.Background(), func(bin string) (string, error) {
+		if bin == "agy" {
+			return "/usr/bin/agy", nil
+		}
+		return "", &exec.Error{Name: bin, Err: exec.ErrNotFound}
+	})
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if cfg.Agent != types.AgentAgy {
+		t.Errorf("agent = %q, want %q", cfg.Agent, types.AgentAgy)
+	}
+}
+
 func TestResolveAgent_AutoRespectsPathOverride(t *testing.T) {
 	cfg := &Config{
 		Agent:             types.AgentAuto,
@@ -231,7 +248,7 @@ func TestResolveAgent_AutoSkipsRovoDevWithoutSubcommand(t *testing.T) {
 
 	err := cfg.ResolveAgent(context.Background(), func(bin string) (string, error) {
 		switch bin {
-		case "claude", "codex", "opencode", "pi":
+		case "claude", "agy", "codex", "opencode", "pi":
 			return "", &exec.Error{Name: bin, Err: exec.ErrNotFound}
 		case "acli":
 			return "/usr/bin/acli", nil
@@ -263,7 +280,7 @@ func TestResolveAgent_AutoReturnsRovoDevProbeExitError(t *testing.T) {
 
 	err := cfg.ResolveAgent(context.Background(), func(bin string) (string, error) {
 		switch bin {
-		case "claude", "codex", "opencode", "pi":
+		case "claude", "agy", "codex", "opencode", "pi":
 			return "", &exec.Error{Name: bin, Err: exec.ErrNotFound}
 		case "acli":
 			return script, nil
@@ -364,7 +381,7 @@ func TestResolveAgent_AutoPassesContextToRovoDevProbe(t *testing.T) {
 
 	err := cfg.ResolveAgent(ctx, func(bin string) (string, error) {
 		switch bin {
-		case "claude", "codex", "opencode", "pi":
+		case "claude", "agy", "codex", "opencode", "pi":
 			return "", &exec.Error{Name: bin, Err: exec.ErrNotFound}
 		case "acli":
 			return "/usr/bin/acli", nil

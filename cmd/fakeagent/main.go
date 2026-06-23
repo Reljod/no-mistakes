@@ -35,8 +35,8 @@ func run(argv []string) int {
 	}
 
 	switch name {
-	case "claude":
-		return runClaude(args, scenario)
+	case "claude", "agy":
+		return runClaude(name, args, scenario)
 	case "codex":
 		return runCodex(args, scenario)
 	case "opencode":

@@ -156,7 +156,7 @@ type Intent struct {
 const defaultConfigYAML = `# no-mistakes global configuration
 
 # Agent to use for code generation
-# Options: auto, claude, codex, rovodev, opencode, pi, acp:<target>
+# Options: auto, claude, codex, rovodev, opencode, pi, agy, acp:<target>
 # "auto" detects the first available native agent on your system
 # Use acp:<target> to run an optional user-installed acpx target, for example acp:gemini
 agent: auto
@@ -225,10 +225,12 @@ var defaultBinary = map[types.AgentName]string{
 	types.AgentRovoDev:  "acli",
 	types.AgentOpenCode: "opencode",
 	types.AgentPi:       "pi",
+	types.AgentAgy:      "agy",
 }
 
 // agentProbeOrder is the priority order for auto-detecting agents.
 var agentProbeOrder = []types.AgentName{
+	types.AgentAgy,
 	types.AgentClaude,
 	types.AgentCodex,
 	types.AgentOpenCode,
@@ -351,6 +353,7 @@ var agentArgsOverrideAgents = map[string]bool{
 	string(types.AgentRovoDev):  true,
 	string(types.AgentOpenCode): true,
 	string(types.AgentPi):       true,
+	string(types.AgentAgy):      true,
 }
 
 // reservedAgentArgs lists flags that no-mistakes manages internally and that
@@ -358,6 +361,13 @@ var agentArgsOverrideAgents = map[string]bool{
 // bare form (e.g. "--color") as well as the "--color=value" form.
 var reservedAgentArgs = map[string]map[string]bool{
 	string(types.AgentClaude): {
+		"-p":              true,
+		"--print":         true,
+		"--verbose":       true,
+		"--output-format": true,
+		"--json-schema":   true,
+	},
+	string(types.AgentAgy): {
 		"-p":              true,
 		"--print":         true,
 		"--verbose":       true,
@@ -392,7 +402,7 @@ var reservedAgentArgs = map[string]map[string]bool{
 func validateAgentArgsOverride(override map[string][]string) error {
 	for name, args := range override {
 		if !agentArgsOverrideAgents[name] {
-			return fmt.Errorf("invalid agent name in agent_args_override: %q (valid: claude, codex, rovodev, opencode, pi)", name)
+			return fmt.Errorf("invalid agent name in agent_args_override: %q (valid: claude, codex, rovodev, opencode, pi, agy)", name)
 		}
 		reserved := reservedAgentArgs[name]
 		for i, arg := range args {

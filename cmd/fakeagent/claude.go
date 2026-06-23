@@ -7,9 +7,9 @@ import (
 	"os"
 )
 
-func runClaude(args []string, scenario *Scenario) int {
+func runClaude(name string, args []string, scenario *Scenario) int {
 	prompt := extractClaudePrompt(args)
-	logInvocation("claude", prompt, args)
+	logInvocation(name, prompt, args)
 
 	action := scenario.Match(prompt)
 	if err := applyAction(action); err != nil {

@@ -20,6 +20,7 @@ func TestNew_KnownAgents(t *testing.T) {
 		wantName string
 	}{
 		{name: "claude", agent: types.AgentClaude, bin: "claude", wantName: "claude"},
+		{name: "agy", agent: types.AgentAgy, bin: "agy", wantName: "agy"},
 		{name: "codex", agent: types.AgentCodex, bin: "codex", wantName: "codex"},
 		{name: "rovodev", agent: types.AgentRovoDev, bin: "acli", wantName: "rovodev"},
 		{name: "opencode", agent: types.AgentOpenCode, bin: "opencode", wantName: "opencode"},

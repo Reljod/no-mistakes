@@ -92,6 +92,7 @@ func newDoctorCmd() *cobra.Command {
 					name   string
 					binary string
 				}{
+					{"agy", "agy"},
 					{"claude", "claude"},
 					{"codex", "codex"},
 					{"rovodev", "acli"},

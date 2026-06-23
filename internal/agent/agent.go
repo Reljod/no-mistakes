@@ -582,6 +582,8 @@ func NewWithOptions(name types.AgentName, bin string, extraArgs []string, opts O
 	switch name {
 	case types.AgentClaude:
 		return &claudeAgent{bin: bin, extraArgs: extraArgs}, nil
+	case types.AgentAgy:
+		return &agyAgent{bin: bin, extraArgs: extraArgs}, nil
 	case types.AgentCodex:
 		return &codexAgent{bin: bin, extraArgs: extraArgs}, nil
 	case types.AgentRovoDev:
@@ -591,7 +593,7 @@ func NewWithOptions(name types.AgentName, bin string, extraArgs []string, opts O
 	case types.AgentPi:
 		return &piAgent{bin: bin, extraArgs: extraArgs}, nil
 	default:
-		return nil, fmt.Errorf("unknown agent %q; valid options: auto, claude, codex, rovodev, opencode, pi, acp:<target> (set 'agent' in ~/.no-mistakes/config.yaml)", name)
+		return nil, fmt.Errorf("unknown agent %q; valid options: auto, claude, codex, rovodev, opencode, pi, agy, acp:<target> (set 'agent' in ~/.no-mistakes/config.yaml)", name)
 	}
 }
 

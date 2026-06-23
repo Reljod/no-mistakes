@@ -103,6 +103,12 @@ func claudeRetryClassifier(err error) (string, bool) {
 	return classifyTransient(err)
 }
 
+// agyRetryClassifier retries both transient API errors and the
+// no-structured-output case that the existing loop already handled.
+func agyRetryClassifier(err error) (string, bool) {
+	return claudeRetryClassifier(err)
+}
+
 var transientStatusRE = regexp.MustCompile(`\b(429|503|529)\b`)
 
 // transientNeedles matches case-insensitive substrings emitted by Anthropic
